@@ -1,18 +1,21 @@
 name: Kéo dữ liệu Sunwoo
 on:
   schedule:
-    # 08:17-22:17 Asia/Bangkok; GitHub co the khoi dong tre.
+    # 08:17-22:17 giờ Việt Nam
     - cron: "17 1-15 * * *"
   workflow_dispatch:
     inputs:
       che_do:
-        description: "Chế độ chạy"
+        description: Chế độ chạy
         required: true
         default: tang-dan
         type: choice
         options:
           - tang-dan
           - day-du
+      page_id:
+        description: Page ID cần chạy lại. Để trống để chạy tất cả.
+        type: string
 concurrency:
   group: keo-du-lieu
   cancel-in-progress: false
@@ -29,7 +32,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Kiem tra logic
+      - name: Kiểm tra logic
         run: python -m unittest -v test_incremental
       - name: Kéo khách từ Pancake
         env:
@@ -37,6 +40,54 @@ jobs:
           PANCAKE_TOKENS: ${{ secrets.PANCAKE_TOKENS }}
           PANCAKE_TOKENS_THEM: ${{ secrets.PANCAKE_TOKENS_THEM }}
           PANCAKE_TOKENS_SUA: ${{ secrets.PANCAKE_TOKENS_SUA }}
+          TARGET_PAGE_ID: ${{ inputs.page_id }}
+          SYNC_MODE: ${{ inputs.che_do || 'tang-dan' }}
           LAY_TU_NGAY: "2026-10-21"
           SO_LUONG: "4"
-        run: python incremental.py ${{ inputs.che_do || 'tang-dan' }}
+          PANCAKE_PAGE_1238026246060462: ${{ secrets.PANCAKE_PAGE_1238026246060462 }}
+          PANCAKE_PAGE_1286627434542075: ${{ secrets.PANCAKE_PAGE_1286627434542075 }}
+          PANCAKE_PAGE_1275952778944462: ${{ secrets.PANCAKE_PAGE_1275952778944462 }}
+          PANCAKE_PAGE_1464767816711285: ${{ secrets.PANCAKE_PAGE_1464767816711285 }}
+          PANCAKE_PAGE_1345737068628307: ${{ secrets.PANCAKE_PAGE_1345737068628307 }}
+          PANCAKE_PAGE_1364272026767138: ${{ secrets.PANCAKE_PAGE_1364272026767138 }}
+          PANCAKE_PAGE_1401121216416960: ${{ secrets.PANCAKE_PAGE_1401121216416960 }}
+          PANCAKE_PAGE_1318092674731348: ${{ secrets.PANCAKE_PAGE_1318092674731348 }}
+          PANCAKE_PAGE_1382792728258789: ${{ secrets.PANCAKE_PAGE_1382792728258789 }}
+          PANCAKE_PAGE_1429811120217475: ${{ secrets.PANCAKE_PAGE_1429811120217475 }}
+          PANCAKE_PAGE_1394629290398235: ${{ secrets.PANCAKE_PAGE_1394629290398235 }}
+          PANCAKE_PAGE_1224519987422474: ${{ secrets.PANCAKE_PAGE_1224519987422474 }}
+          PANCAKE_PAGE_1404142262777762: ${{ secrets.PANCAKE_PAGE_1404142262777762 }}
+          PANCAKE_PAGE_1239260995946347: ${{ secrets.PANCAKE_PAGE_1239260995946347 }}
+          PANCAKE_PAGE_1250765118115147: ${{ secrets.PANCAKE_PAGE_1250765118115147 }}
+          PANCAKE_PAGE_1366145353248213: ${{ secrets.PANCAKE_PAGE_1366145353248213 }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          import incremental
+
+          pages = json.loads(os.environ['PANCAKE_TOKENS'])
+          pages.update(json.loads(os.environ.get('PANCAKE_TOKENS_THEM') or '{}'))
+          updates = json.loads(os.environ.get('PANCAKE_TOKENS_SUA') or '{}')
+          target = os.environ.get('TARGET_PAGE_ID', '').strip()
+
+          for page in pages:
+              token = os.environ.get('PANCAKE_PAGE_' + page)
+              if token:
+                  previous = updates.get(page)
+                  if not isinstance(previous, dict):
+                      previous = {}
+                  updates[page] = {**previous, 'token': token}
+
+          if target:
+              if target not in pages:
+                  raise SystemExit('Page ID không có trong cấu hình đồng bộ')
+              pages = {target: pages[target]}
+
+          os.environ['PANCAKE_TOKENS'] = json.dumps(pages)
+          os.environ['PANCAKE_TOKENS_THEM'] = '{}'
+          os.environ['PANCAKE_TOKENS_SUA'] = json.dumps(updates)
+          sys.argv = ['incremental.py', os.environ['SYNC_MODE']]
+          incremental.main()
+          PY
